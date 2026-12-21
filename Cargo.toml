@@ -1,0 +1,40 @@
+[package]
+name = "icloud-search"
+version = "0.1.0"
+edition = "2024"
+description = "Standalone hybrid filename + content + semantic search over iCloud Drive (Rust + CNPG Postgres 18 + pgvector)"
+license = "MIT"
+
+[lib]
+name = "icloud_search"
+path = "src/lib.rs"
+
+[[bin]]
+name = "icloud-search-server"
+path = "src/bin/icloud-search-server.rs"
+
+[[bin]]
+name = "icloud-search"
+path = "src/bin/icloud-search.rs"
+
+[dependencies]
+anyhow = "1.0"
+axum = { version = "0.8", features = ["macros"] }
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.5", features = ["derive", "env"] }
+half = "2.4"
+pgvector = { version = "0.4", features = ["halfvec", "sqlx"] }
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "chrono", "json", "migrate", "macros"] }
+tokio = { version = "1.43", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

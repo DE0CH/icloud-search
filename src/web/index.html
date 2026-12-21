@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iCloud Search</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #171a21; --border: #262b36; --text: #e6e9ef;
+    --muted: #8b94a6; --accent: #6ea8fe; --pill: #1f2532; --hit: #ffd16633;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f8fa; --card: #ffffff; --border: #d8dee4; --text: #1f2328;
+      --muted: #656d76; --accent: #0969da; --pill: #eef1f5; --hit: #fff2a8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .status { font-size: 12px; color: var(--muted); }
+  form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  input[type=search], input[type=text], select {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 12px; font: inherit;
+  }
+  input[type=search] { flex: 1 1 320px; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 8px;
+    padding: 9px 16px; font: inherit; font-weight: 500; cursor: pointer;
+  }
+  button.secondary { background: var(--pill); color: var(--text); border: 1px solid var(--border); padding: 4px 10px; font-size: 12px; }
+  .meta { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 10px;
+  }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; color: var(--accent); word-break: break-all; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; font-size: 11px; color: var(--muted); }
+  .badge { background: var(--pill); padding: 2px 7px; border-radius: 999px; }
+  .snippet { white-space: pre-wrap; font-size: 13.5px; color: var(--text); margin: 6px 0 0; }
+  .chunks { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; max-height: 420px; overflow: auto; font-size: 13px; white-space: pre-wrap; }
+  .part { font-size: 11px; color: var(--muted); margin-top: 8px; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>iCloud Drive Search</h1>
+    <div id="status" class="status">Loading index status…</div>
+  </header>
+  <form id="f">
+    <input id="q" type="search" placeholder='Search filenames, PDFs, OCR scans, photos, notes… (use "quotes" for exact match)' autofocus>
+    <select id="kind">
+      <option value="">All kinds</option>
+      <option value="pdf">PDF</option>
+      <option value="office">Office</option>
+      <option value="text">Text</option>
+      <option value="image">Image</option>
+      <option value="raw">RAW</option>
+      <option value="video">Video</option>
+      <option value="audio">Audio</option>
+      <option value="archive">Archive</option>
+      <option value="iwork">iWork</option>
+    </select>
+    <input id="under" type="text" placeholder="Folder (e.g. Documents)" style="width:170px">
+    <select id="mode">
+      <option value="hybrid">Hybrid</option>
+      <option value="keyword">Keyword</option>
+      <option value="semantic">Semantic</option>
+    </select>
+    <button type="submit">Search</button>
+  </form>
+  <div id="meta" class="meta"></div>
+  <div id="results"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmtBytes = b => b > 1e9 ? (b/1e9).toFixed(2)+' GB' : b > 1e6 ? (b/1e6).toFixed(1)+' MB' : b > 1e3 ? (b/1e3).toFixed(1)+' KB' : b+' B';
+const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+fetch('/v1/status').then(r => r.json()).then(d => {
+  $('status').textContent = `${(d.files||0).toLocaleString()} files · ${(d.chunks||0).toLocaleString()} chunks · ${(d.vectors||0).toLocaleString()} vectors · AI spent USD ${(d.aiSpentUsd||0).toFixed(2)}`;
+}).catch(() => { $('status').textContent = 'Status unavailable'; });
+
+async function openFile(path, btn, container) {
+  btn.disabled = true; btn.textContent = 'Loading…';
+  try {
+    const r = await fetch('/v1/files?path=' + encodeURIComponent(path));
+    const d = await r.json();
+    if (!d.chunks || !d.chunks.length) {
+      container.innerHTML = '<div class="meta">No extracted text chunks for this file.</div>';
+    } else {
+      container.innerHTML = d.chunks.map(c =>
+        `<div class="part">[${esc(c.src)}${c.part ? ' · ' + esc(c.part) : ''}]</div><div>${esc(c.text)}</div>`
+      ).join('');
+    }
+    container.hidden = false;
+    btn.textContent = 'Hide text';
+    btn.onclick = () => { container.hidden = !container.hidden; btn.textContent = container.hidden ? 'Read full text' : 'Hide text'; };
+  } catch (e) {
+    btn.textContent = 'Error';
+  } finally { btn.disabled = false; }
+}
+
+async function runSearch(e) {
+  if (e) e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  const p = new URLSearchParams({ q, limit: '15', mode: $('mode').value });
+  if ($('kind').value) p.set('kind', $('kind').value);
+  if ($('under').value.trim()) p.set('under', $('under').value.trim());
+  $('meta').textContent = 'Searching…';
+  $('results').innerHTML = '';
+  const r = await fetch('/v1/search?' + p.toString());
+  const d = await r.json();
+  if (d.error) { $('meta').textContent = 'Error: ' + d.error; return; }
+  const t = d.timing ? Object.entries(d.timing).map(([k,v]) => `${k}:${v}ms`).join(' ') : '';
+  $('meta').textContent = `${d.total} candidates · ${d.tookMs} ms · reranked=${d.reranked} ${t ? '('+t+')' : ''}`;
+  for (const h of d.hits || []) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="path">${esc(h.path)}</div>
+      <div class="badges">
+        <span class="badge">${esc(h.kind)}</span>
+        <span class="badge">${fmtBytes(h.size)}</span>
+        ${h.mtime ? `<span class="badge">${esc(h.mtime.slice(0,10))}</span>` : ''}
+        <span class="badge">score ${h.score}</span>
+        <span class="badge">${esc((h.via||[]).join('+'))}</span>
+        ${h.part ? `<span class="badge">${esc(h.src||'')}: ${esc(h.part)}</span>` : ''}
+        <button type="button" class="secondary">Read full text</button>
+      </div>
+      ${h.snippet ? `<div class="snippet">${esc(h.snippet)}</div>` : ''}
+      <div class="chunks" hidden></div>
+    `;
+    const btn = card.querySelector('button');
+    const chunks = card.querySelector('.chunks');
+    btn.onclick = () => openFile(h.path, btn, chunks);
+    $('results').appendChild(card);
+  }
+}
+$('f').addEventListener('submit', runSearch);
+</script>
+</body>
+</html>
