@@ -107,7 +107,13 @@ async fn document(
         run(
             dir,
             "libreoffice",
-            &["--headless", "--convert-to", "pdf", &filename],
+            &[
+                &format!("-env:UserInstallation=file://{}/profile", dir.display()),
+                "--headless",
+                "--convert-to",
+                "pdf",
+                &filename,
+            ],
         )
         .await?;
     } else {
