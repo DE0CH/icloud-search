@@ -47,18 +47,28 @@ async fn listing(url: String) -> Result<()> {
         .await?;
     loop {
         let due:bool=sqlx::query_scalar("SELECT COALESCE((SELECT (v::jsonb->>'finished')::timestamptz < now()-interval '12 hours' FROM kv WHERE k='last_list'),true)").fetch_one(&mut db).await?;
-        if due {
+        let request: Option<String> =
+            sqlx::query_scalar("SELECT v FROM kv WHERE k='relist_requested_at' AND v IS NOT NULL")
+                .fetch_optional(&mut db)
+                .await?;
+        if due || request.is_some() {
             heartbeat(&mut db, "listing").await?;
             let ok = matches!(
                 tokio::time::timeout(Duration::from_secs(43200), scan::run(&mut db)).await,
                 Ok(Ok(()))
             );
             heartbeat(&mut db, if ok { "list-complete" } else { "list-failed" }).await?;
-            if !ok {
-                eprintln!("listing failed; snapshot retained")
+            if ok {
+                sqlx::query("DELETE FROM kv WHERE k='relist_requested_at' AND v=$1")
+                    .bind(request)
+                    .execute(&mut db)
+                    .await?;
+            } else {
+                eprintln!("listing failed; snapshot retained");
+                sleep(Duration::from_secs(870)).await;
             }
         }
-        sleep(Duration::from_secs(900)).await;
+        sleep(Duration::from_secs(30)).await;
     }
 }
 
@@ -89,6 +99,14 @@ async fn work(db: &mut PgConnection, ai: &Ai) -> Result<()> {
     let mut failures = 0;
     loop {
         heartbeat(db, "running").await?;
+        // Consume each retry request atomically, including requests made while offline.
+        sqlx::query(
+            "WITH requested AS (DELETE FROM kv WHERE k='retry_requested_at' RETURNING k)
+            UPDATE files SET state='new',tries=0,error=NULL
+            WHERE state='error' AND EXISTS (SELECT FROM requested)",
+        )
+        .execute(&mut *db)
+        .await?;
         sqlx::raw_sql("UPDATE files SET state='done',error=NULL,tries=0,note='Filename only',extracted_at=now()::text WHERE state IN ('error','new','wait-ai') AND kind='other';
  UPDATE files SET state='skipped',note='Audio and video AI disabled',error=NULL WHERE state IN ('error','new','wait-ai') AND kind IN ('audio','video')").execute(&mut *db).await?;
         let rows:Vec<(i64,String,String,i64,Option<String>)>=sqlx::query_as("SELECT id,path,kind,size,mtime FROM files WHERE state IN ('new','wait-ai') AND kind IN ('image','raw','office','pdf','iwork','text','archive') ORDER BY tries,prio,mtime DESC LIMIT 64").fetch_all(&mut *db).await?;

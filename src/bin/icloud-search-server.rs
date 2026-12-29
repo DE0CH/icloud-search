@@ -131,9 +131,7 @@ async fn trigger_relist(State(st): State<AppState>) -> Response {
     match st.db.set_kv("relist_requested_at", &ts).await {
         Ok(_) => (
             StatusCode::ACCEPTED,
-            Json(
-                json!({ "ok": true, "queued": true, "indexingEnabled": false, "requestedAt": ts }),
-            ),
+            Json(json!({ "ok": true, "queued": true, "requestedAt": ts })),
         )
             .into_response(),
         Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -145,9 +143,7 @@ async fn trigger_retry(State(st): State<AppState>) -> Response {
     match st.db.set_kv("retry_requested_at", &ts).await {
         Ok(_) => (
             StatusCode::ACCEPTED,
-            Json(
-                json!({ "ok": true, "queued": true, "indexingEnabled": false, "requestedAt": ts }),
-            ),
+            Json(json!({ "ok": true, "queued": true, "requestedAt": ts })),
         )
             .into_response(),
         Err(e) => json_err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
