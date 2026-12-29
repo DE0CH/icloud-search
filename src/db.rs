@@ -205,7 +205,7 @@ impl ICloudDb {
             .fetch_one(&self.pool)
             .await?;
 
-        let kv_rows = sqlx::query("SELECT k, v FROM kv WHERE k IN ('ai_spent', 'embed_spent', 'last_list', 'notice:budget')")
+        let kv_rows = sqlx::query("SELECT k, v FROM kv WHERE k IN ('ai_spent', 'embed_spent', 'last_list', 'notice:budget','index_worker','index_scan','indexer_spent')")
             .fetch_all(&self.pool)
             .await?;
         let mut kv_map: HashMap<String, Option<String>> = HashMap::new();
@@ -213,6 +213,19 @@ impl ICloudDb {
             kv_map.insert(r.get("k"), r.get("v"));
         }
 
+        let state = |key: &str| {
+            kv_map
+                .get(key)
+                .and_then(|v| serde_json::from_str::<Value>(v.as_deref()?).ok())
+                .unwrap_or(Value::Null)
+        };
+        let worker = state("index_worker");
+        let scan = state("index_scan");
+        let active = worker["at"]
+            .as_str()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .is_some_and(|t| chrono::Utc::now().signed_duration_since(t).num_seconds() < 900)
+            && worker["state"] != "budget-paused";
         let ai_spent: f64 = kv_map
             .get("ai_spent")
             .and_then(|v| v.as_deref())
@@ -245,7 +258,10 @@ impl ICloudDb {
             "embedModel": self.embed_model,
             "embedDims": self.embed_dims,
             "rerankModel": self.rerank_model,
-            "indexingEnabled": false,
+            "indexingEnabled": active,
+            "worker": worker,
+            "scan": scan,
+            "indexerSpentUsd": kv_map.get("indexer_spent").and_then(|s| s.as_deref()?.parse::<f64>().ok()),
         }))
     }
 
