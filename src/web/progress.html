@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indexing progress — iCloud Search</title>
+<style>
+@font-face{font-family:Archivo;font-weight:100 900;src:url(/archivo.woff2) format('woff2');font-display:swap}
+:root{color-scheme:light dark;--bg:#eef0f2;--paper:white;--ink:#14171a;--muted:#59626b;--rule:#d3d8dd;--ok:#00774a;--warn:#7a5000;--bad:#c8102e;--blind:#a3138f;--info:#005eb8}
+@media(prefers-color-scheme:dark){:root{--bg:#111315;--paper:#1a1d20;--ink:#e8eaec;--muted:#abb3bb;--rule:#3b4146;--ok:#3cc48a;--warn:#ffb81c;--bad:#ff4d5a;--blind:#f472d0;--info:#5aa9ff}}
+*{box-sizing:border-box;border-radius:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.4 Archivo,"PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,nav{max-width:1160px;margin:auto;padding:0 24px}
+header{background:var(--paper);border-bottom:1px solid var(--rule)}
+nav,.row,button,nav a,.brand{display:flex;align-items:center;gap:10px}
+nav{height:64px;gap:0}
+.brand{font-weight:700;margin-right:auto;font-size:18px;letter-spacing:-.4px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square}
+.brand svg{width:30px;height:30px}
+a,button{color:inherit;font:inherit;background:none;text-decoration:none;border:0;cursor:pointer;min-height:44px;padding:0 15px}
+button{border:1px solid var(--rule);background:var(--paper)}
+a:hover,button:hover,[aria-current],[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:3px solid var(--info);outline-offset:2px}
+button:disabled{color:var(--muted);cursor:wait;background:var(--paper)}
+.row{justify-content:space-between;flex-wrap:wrap}
+.title{margin:36px 0 22px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,3.3vw,42px);letter-spacing:-.045em;line-height:1.1}
+h2{font-size:20px;letter-spacing:-.5px}
+small,.muted,.axis,th,footer{color:var(--muted);font-size:13px;font-weight:500}
+small{display:block}
+.panel{border:1px solid var(--rule);background:var(--paper);margin-bottom:20px}
+.split{display:grid;grid-template-columns:1fr 1.17fr}
+.pad{padding:22px 26px;min-width:0}
+.split>.pad+.pad{border-left:1px solid var(--rule)}
+.large{font-size:clamp(52px,6vw,80px);line-height:1;letter-spacing:-.055em;font-weight:700;margin:13px 0 7px}
+.label{font-size:16px;font-weight:600}
+.indicator:before{content:"";display:inline-block;width:9px;height:9px;margin-right:8px;background:var(--tone,var(--muted))}
+.ok{--tone:var(--ok)}
+.wait{--tone:var(--warn);color:var(--warn)}
+.bad{--tone:var(--bad);color:var(--bad)}
+.unknown{--tone:var(--blind);color:var(--blind)}
+.busy{--tone:var(--info)}
+.meter{height:10px;background:var(--bg);margin:14px 0 8px;position:relative}
+.meter i{display:block;height:100%;background:var(--ink)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--rule)}
+.metrics>div{padding:16px 26px}
+.metrics>div+div{border-left:1px solid var(--rule)}
+.metrics b{font-size:26px;letter-spacing:-.8px}
+.switch{display:flex}
+.switch button{padding:0 13px;font-size:14px}
+.switch button+button{border-left:0}
+#plot{display:flex;gap:4px;height:102px;align-items:end;position:relative;border-bottom:1px solid var(--rule);margin:12px 0 5px}
+#plot:before{content:"";position:absolute;inset:0 0 50%;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+#plot button{position:relative;display:flex;align-items:end;background:transparent;padding:0;border:0;flex:1;height:100%;min-width:0}
+#plot i{background:var(--ink);width:100%;min-height:0}
+#plot button:hover i,#plot button:focus i{background:var(--info)}
+#plot button:hover,#plot button:focus{background:var(--bg)}
+#plot button:after{content:"";position:absolute;bottom:0;width:100%;border-bottom:1px solid var(--rule)}
+#readout{margin-top:7px;min-height:21px}
+#periodTotal{font-size:22px;letter-spacing:-.5px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{padding:11px 18px;text-align:right;border-top:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left;padding-left:26px}
+td:last-child,th:last-child{padding-right:26px}
+td:last-child{width:28%}
+tr:hover td{background:var(--bg)}
+td .meter{margin:0;flex:1;height:7px;background:var(--rule)}
+td .row{flex-wrap:nowrap}
+td span{min-width:53px}
+.details{margin-top:16px}
+.details>.row{border-top:1px solid var(--rule);padding:11px 0}
+.details>.row:last-child{padding-bottom:0}
+#notice{padding:12px 16px;border-left:4px solid var(--blind);background:var(--paper);margin-bottom:16px}
+[hidden]{display:none!important}
+footer{padding-bottom:32px}
+@media(max-width:850px){
+.split{grid-template-columns:1fr}
+.split>.pad+.pad{border:0;border-top:1px solid var(--rule)}
+.metrics{grid-template-columns:1fr 1fr}
+.metrics>div:nth-child(3){border-left:0}
+.metrics>div:nth-child(n+3){border-top:1px solid var(--rule)}
+.pad,.metrics>div{padding:16px}
+td,th,td:first-child,th:first-child,td:last-child,th:last-child{padding:10px 7px}
+td:first-child,th:first-child{padding-left:14px}
+td:last-child,th:last-child{padding-right:14px}
+}
+@media(max-width:650px){
+main,nav{padding:0 12px}
+nav{height:58px}.brand{font-size:16px;gap:6px}.brand svg{width:23px}
+.title{margin:23px 0 14px;gap:16px}.title .row{width:100%}
+a,button{padding:0 10px;font-size:14px}
+table{font-size:13px}th{font-size:12px}
+td:last-child{width:auto}
+td .meter,.desktop{display:none}
+td span{min-width:0}
+#plot{gap:2px}
+.panel{margin-bottom:14px}
+}
+</style>
+<header><nav><div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6 12 1l10 5-10 5zM2 12l10 5 10-5M2 18l10 5 10-5"/></svg>iCloud Search</div><a href="/">Search</a><a href="/progress" aria-current="page">Progress</a></nav></header>
+<main>
+<div class="row title"><h1>Indexing progress</h1><div class="row"><small id="stamp" role="status">Loading progress…</small><button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg>Refresh</button></div></div>
+<p id="notice" hidden role="alert"></p>
+<div id="report" hidden>
+<section class="panel">
+<div class="split">
+<div class="pad">
+<div class="row"><span class="label">Files in queue</span><span id="worker"></span></div>
+<div class="large" id="queue"></div>
+<div class="muted" id="remaining"></div>
+<div class="meter"><i id="bar"></i></div>
+<div class="row"><span id="complete"></span><b id="percent"></b></div>
+</div>
+<div class="pad">
+<div class="row"><div><b id="periodTotal"></b><small id="interval"></small></div><div class="switch"><button id="hour" aria-pressed="true">1 hour</button><button id="day" aria-pressed="false">24 hours</button></div></div>
+<div id="plot" role="group" aria-label="File completions by time"></div>
+<div class="row axis"><span id="start"></span><span>Now</span></div>
+<small id="readout"></small>
+</div></div>
+<div class="metrics">
+<div><small>Indexed</small><b id="done"></b></div>
+<div><small>Waiting for AI</small><b id="waiting"></b></div>
+<div><small>Errors</small><b id="errors"></b></div>
+<div><small>Skipped</small><b id="skipped"></b></div>
+</div></section>
+<section class="panel">
+<div class="row pad"><h2>By file type</h2><div class="switch"><button id="all" aria-pressed="true">All files</button><button id="open" aria-pressed="false">Unfinished</button></div></div>
+<table><thead><tr><th>Type</th><th class="desktop">Total</th><th>Indexed</th><th>Queue</th><th>Errors</th><th class="desktop">Skipped</th><th>Done</th></tr></thead><tbody id="types"></tbody></table>
+<small class="pad">Completion excludes skipped files. Audio and video AI are off. Other files are indexed by name.</small>
+</section>
+<section class="panel split">
+<div class="pad"><div class="row"><h2>Drive scan</h2><span id="scan"></span></div>
+<div class="details"><div class="row">Last scan update <b id="scanTime"></b></div><div class="row">Last full scan <b id="last"></b></div><div class="row">Known files <b id="known"></b></div><div class="row">Last worker update <b id="workerTime"></b></div><div class="row">Embeddings queued <b id="vectors"></b></div></div></div>
+<div class="pad"><h2>Spending limits</h2>
+<div class="details"><div class="row">Indexer <b id="spend"></b></div><div class="meter"><i id="spentBar"></i></div><small>Vision and embeddings since live indexing began, including pending reservations.</small>
+<div class="row" style="margin-top:18px">Lifetime vision <b id="vision"></b></div><div class="meter"><i id="visionBar"></i></div><small>Includes earlier vision costs. The two limits overlap.</small></div></div>
+</section>
+<footer>Refreshes every 30 seconds while visible. Times are local. Activity counts extracted files and excludes filename-only updates.</footer>
+</div></main>
+<script>
+'use strict'
+const el=id=>document.getElementById(id), set=(id,v)=>el(id).textContent=v
+const num=n=>n.toLocaleString('en-US'), time=t=>new Date(t).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
+const date=t=>t?new Date(t).toLocaleString([],{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Unknown'
+const names={image:'Images',raw:'RAW photos',pdf:'PDF',office:'Office',iwork:'iWork',text:'Text',other:'Other',audio:'Audio',video:'Video',archive:'Archives'}
+let data,day=false,unfinished=false
+function badge(id,record){
+ const states={extracting:['Extracting','ok'],running:['Running','ok'],idle:['Idle','ok'],backoff:['Waiting to retry','wait'],'budget-paused':['Budget paused','bad'],listing:['Scanning','busy'],'list-failed':['Scan failed','bad'],'list-complete':['Complete','ok']}
+ const stale=!record?.at||((id==='worker'||record.state==='listing')&&Date.now()-Date.parse(record.at)>900000)
+ const [label,cls]=stale?['No recent update','unknown']:states[record.state]||['Unknown','unknown']
+ set(id,label)
+ el(id).className='indicator '+cls
+}
+function totals(groups){
+ let total=0,done=0,skipped=0,error=0,bytes=0,waiting=0
+ for(const g of groups){
+   total+=g.files
+   if(g.state==='done')done+=g.files
+   else if(g.state==='skipped')skipped+=g.files
+   else if(g.state==='error')error+=g.files
+   else {bytes+=g.bytes;if(g.state==='wait-ai')waiting+=g.files}
+ }
+ const queue=total-done-skipped-error,eligible=total-skipped
+ const pct=eligible?100*done/eligible:0
+ return {total,done,skipped,error,queue,eligible,bytes,waiting,pct,
+   label:!eligible?'—':done===eligible?'100%':(Math.floor(pct*10)/10).toFixed(1)+'%'}
+}
+function meter(id,value){el(id).style.width=Math.min(100,Math.max(0,value))+'%'}
+function renderTable(){
+ const rows=[...new Set(data.groups.map(x=>x.kind))].map(k=>({k,...totals(data.groups.filter(g=>g.kind===k))}))
+ rows.sort((a,b)=>b.queue-a.queue||b.error-a.error||b.total-a.total)
+ const body=el('types')
+ body.replaceChildren()
+ for(const r of rows){
+   if(unfinished&&!r.queue&&!r.error)continue
+   const tr=body.insertRow()
+   tr.insertCell().textContent=names[r.k]||r.k
+   for(const key of ['total','done','queue','error','skipped']){
+     const cell=tr.insertCell()
+     cell.textContent=num(r[key])
+     if(key==='total'||key==='skipped')cell.className='desktop'
+     if(key==='error'&&r[key])cell.className='wait'
+   }
+   const cell=tr.insertCell()
+   cell.innerHTML='<div class="row"><div class="meter"><i></i></div><span></span></div>'
+   const disabled=r.skipped>0&&!r.queue&&!r.error
+   cell.querySelector('span').textContent=disabled?'Off':r.label
+   if(disabled)cell.querySelector('.meter').hidden=true
+   cell.querySelector('i').style.width=r.pct+'%'
+ }
+ if(!body.rows.length){const cell=body.insertRow().insertCell();cell.colSpan=7;cell.textContent='No files in this view.'}
+}
+function chart(){
+ const count=day?24:30,step=day?30:1,minutes=step*2,end=Date.parse(data.at)
+ const values=Array(count).fill(0)
+ for(const [k,v] of Object.entries(data.history)){
+   const i=count-1-Math.floor(Number(k)/step)
+   if(i>=0&&i<count)values[i]+=v
+ }
+ const max=Math.max(1,...values),sum=values.reduce((a,b)=>a+b,0)
+ set('periodTotal',num(sum)+' extracted')
+ set('interval',day?'Files per hour':'Files per 2 minutes')
+ set('start',day?'24 hours ago':'1 hour ago')
+ const plot=el('plot'),focus=plot.contains(document.activeElement)?[...plot.children].indexOf(document.activeElement):-1
+ plot.replaceChildren()
+ const summary=sum?'Peak of '+num(Math.max(...values))+(day?' in one hour':' in two minutes'):'No extractions during this period'
+ set('readout',summary)
+ values.forEach((v,i)=>{
+   const b=document.createElement('button'),bar=document.createElement('i')
+   const t=end-(count-i)*minutes*60000
+   const title=time(t)+' – '+time(t+minutes*60000)+'  /  '+num(v)+(v===1?' file':' files')
+   b.setAttribute('aria-label',title)
+   b.onfocus=b.onmouseenter=b.onclick=()=>set('readout',title)
+   b.onblur=b.onmouseleave=()=>set('readout',summary)
+   b.onkeydown=e=>{if(e.key==='ArrowRight')b.nextElementSibling?.focus();if(e.key==='ArrowLeft')b.previousElementSibling?.focus()}
+   bar.style.height=(v?Math.max(2,100*v/max):0)+'%'
+   b.append(bar);plot.append(b)
+ })
+ if(focus>=0)plot.children[focus]?.focus({preventScroll:true})
+}
+function render(){
+ const s=totals(data.groups)
+ badge('worker',data.worker);badge('scan',data.scan)
+ set('queue',num(s.queue));set('remaining',num(s.queue-s.waiting)+' new, '+num(s.waiting)+' waiting for AI, '+(s.bytes/1e9).toFixed(1)+' GB')
+ meter('bar',s.pct);set('complete',num(s.done)+' of '+num(s.eligible)+' eligible files');set('percent',s.label)
+ set('done',num(s.done));set('waiting',num(s.waiting));set('errors',num(s.error));set('skipped',num(s.skipped))
+ el('errors').className=s.error?'wait':''
+ set('known',num(s.total));set('vectors',num(data.pendingVectors))
+ set('last',date(data.lastList?.finished));set('workerTime',date(data.worker?.at));set('scanTime',date(data.scan?.at))
+ for(const [key,id,bar,cap] of [['spent','spend','spentBar',50],['vision','vision','visionBar',75]]){
+   const v=data[key]
+   set(id,Number.isFinite(v)?'USD '+v.toFixed(4)+' / '+cap.toFixed(2):'Unknown')
+   meter(bar,100*(v||0)/cap)
+ }
+ renderTable();chart()
+ set('stamp','Updated '+time(data.at))
+ el('report').hidden=false
+}
+function toggle(a,b,fn){
+ for(const id of [a,b])el(id).onclick=()=>{
+   el(a).setAttribute('aria-pressed',id===a)
+   el(b).setAttribute('aria-pressed',id===b)
+   fn(id===b)
+ }
+}
+toggle('hour','day',v=>{day=v;chart()})
+toggle('all','open',v=>{unfinished=v;renderTable()})
+async function refresh(){
+ if(el('refresh').disabled||document.hidden)return
+ el('refresh').disabled=true
+ try{
+   const response=await fetch('/v1/progress',{cache:'no-store',signal:AbortSignal.timeout(25000)})
+   if(!response.ok)throw Error()
+   const next=await response.json()
+   if(!data||Date.parse(next.at)>=Date.parse(data.at))data=next
+   render();el('notice').hidden=true
+ }catch{
+   if(!data)set('stamp','Unavailable')
+   set('notice',(data?'Showing the last successful update. ':'')+'Could not refresh. Retrying automatically. Reload the page if you need to sign in.')
+   el('notice').hidden=false
+ }finally{el('refresh').disabled=false}
+}
+el('refresh').onclick=refresh
+document.addEventListener('visibilitychange',refresh)
+setInterval(refresh,30000)
+refresh()
+</script>
+</html>

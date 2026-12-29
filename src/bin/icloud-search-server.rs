@@ -25,6 +25,7 @@ const INDEX_HTML: &str = include_str!("../web/index.html");
 struct AppState {
     db: ICloudDb,
     draining: Arc<AtomicBool>,
+    progress: Arc<tokio::sync::Mutex<Option<(std::time::Instant, Value)>>>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +49,31 @@ fn json_err(status: StatusCode, msg: impl Into<String>) -> Response {
 
 async fn ui_index() -> Html<&'static str> {
     Html(INDEX_HTML)
+}
+
+// Serialize cache misses per replica so many open dashboards share one aggregate query.
+async fn progress(State(st): State<AppState>) -> Response {
+    let mut cache = st.progress.lock().await;
+    if cache
+        .as_ref()
+        .is_none_or(|(when, _)| when.elapsed() >= Duration::from_secs(20))
+    {
+        match sqlx::query_scalar::<_, Value>(include_str!("../progress.sql"))
+            .fetch_one(&st.db.pool)
+            .await
+        {
+            Ok(data) => *cache = Some((std::time::Instant::now(), data)),
+            Err(err) => {
+                tracing::warn!(%err, "progress query failed");
+                return json_err(StatusCode::SERVICE_UNAVAILABLE, "Progress unavailable");
+            }
+        }
+    }
+    (
+        [(header::CACHE_CONTROL, "private, no-store")],
+        Json(&cache.as_ref().unwrap().1),
+    )
+        .into_response()
 }
 
 async fn healthz() -> Json<Value> {
@@ -177,10 +203,16 @@ async fn main() -> Result<()> {
     let state = AppState {
         db,
         draining: draining.clone(),
+        progress: Default::default(),
     };
 
     let app = axum::Router::new()
         .route("/", get(ui_index))
+        .route("/progress", get(|| async { Html(include_str!("../web/progress.html")) }))
+        .route("/archivo.woff2", get(|| async {
+            ([(header::CONTENT_TYPE, "font/woff2")], include_bytes!("../web/archivo.woff2").as_slice())
+        }))
+        .route("/v1/progress", get(progress))
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/ready", get(readyz))
