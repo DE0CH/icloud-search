@@ -81,5 +81,11 @@ async fn list_restart_and_reuse_cache() -> Result<()> {
     run_until(&url,&conf,&mut db,"SELECT count(*) FILTER(WHERE state='done')=3 AND count(*) FILTER(WHERE state='skipped')=1 FROM files").await?;
     let result:(i64,i64,i64,String)=sqlx::query_as("SELECT (SELECT count(*) FROM chunks),(SELECT count(*) FROM embeddings),(SELECT count(*) FROM index_pending),v FROM kv WHERE k='indexer_spent'").fetch_one(&mut db).await?;
     assert_eq!(result, (2, 1, 0, "0".into()));
+    let progress: serde_json::Value = sqlx::query_scalar(include_str!("../src/progress.sql"))
+        .fetch_one(&mut db)
+        .await?;
+    assert_eq!(progress["history"]["0"], 2); // filename-only updates excluded
+    assert_eq!(progress["pendingVectors"], 0);
+    assert_eq!(progress["groups"].as_array().unwrap().len(), 3);
     Ok(())
 }

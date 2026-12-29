@@ -31,3 +31,12 @@ survive restarts. No existing vector backfill runs. Check /v1/status for
 worker and scan timestamps, lastList, byState and indexerSpentUsd.
 If Apple trust expires, refresh the remote, reseal the worker secret and
 replace the worker pod to pick up its new session.
+
+## Progress dashboard
+
+Open `/progress` behind the same Cloudflare Access policy as search.
+The dashboard refreshes every 30 seconds while visible and reads only grouped
+counts, worker timestamps and spending from `/v1/progress`. Each server caches
+the snapshot for 20 seconds. The time chart counts the most recent extraction
+per file, excluding filename-only updates. Completion excludes skipped files.
+The budget labels reflect the deployed USD 50 key and USD 75 vision limits.
